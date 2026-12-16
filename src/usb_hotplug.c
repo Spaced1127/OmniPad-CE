@@ -352,6 +352,44 @@ static int gip_send(usb_slot_device_t *dev, const uint8_t *pkt, uint32_t len, ui
     return usb_fs_send_packet(dev, buf, len, 80);
 }
 
+/* Sets a GIP pad up, in the order Linux xpad.c and SDL use, each packet with its own sequence
+ * number: SDL and xpad number every packet, and a pad may drop one that repeats the last number.
+ * "Security passed" and the neutral rumble are sent by both to every GIP pad; without them a
+ * Series pad took rumble packets and did not move (PS5, 15 Dec). `hello`: a short buzz after, so
+ * rumble can be checked without a game. */
+static void gip_start(usb_slot_device_t *dev, uint8_t *gip_seq, int hello)
+{
+    static const uint8_t power_on[] = {0x05, 0x20, 0x00, 0x01, 0x00};
+    static const uint8_t s_init[] = {
+        0x05, 0x20, 0x00, 0x0f, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x55, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+    static const uint8_t led_on[] = {0x0a, 0x20, 0x00, 0x03, 0x00, 0x01, 0x14};
+    static const uint8_t security_passed[] = {0x06, 0x20, 0x00, 0x02, 0x01, 0x00};
+    static const uint8_t rumble_setup[] = {0x09, 0x00, 0x00, 0x09, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0xeb};
+    int r1 = gip_send(dev, power_on, sizeof(power_on), gip_seq);
+    usleep(10000);
+    int r2 = gip_send(dev, s_init, sizeof(s_init), gip_seq);
+    usleep(10000);
+    int r3 = gip_send(dev, led_on, sizeof(led_on), gip_seq);
+    usleep(10000);
+    int r4 = gip_send(dev, security_passed, sizeof(security_passed), gip_seq);
+    usleep(10000);
+    int r5 = gip_send(dev, rumble_setup, sizeof(rumble_setup), gip_seq);
+    log_line("usb_hotplug: GIP power/s_init/led/security/rumble sent on slot %d -> %d %d %d %d %d",
+             dev->slot, r1, r2, r3, r4, r5);
+    if (!hello) return;
+
+    uint8_t cmd[GIP_RUMBLE_LEN];
+    usleep(10000);
+    pad_driver_gip_rumble(0, 160, 160, cmd);
+    int rb = gip_send(dev, cmd, sizeof(cmd), gip_seq);
+    usleep(250000);
+    pad_driver_gip_rumble(0, 0, 0, cmd);
+    int ro = gip_send(dev, cmd, sizeof(cmd), gip_seq);
+    log_line("usb_hotplug: slot %d hello buzz -> %d, off -> %d", dev->slot, rb, ro);
+}
+
 #endif /* __PROSPERO__ */
 
 /* Raw reports are logged while a pad is new: reports showed the decoded state only on a button
@@ -359,6 +397,8 @@ static int gip_send(usb_slot_device_t *dev, const uint8_t *pkt, uint32_t len, ui
  * (issues 9, 13, 3) */
 /* How often a pad's rumble is read from its virtual DualSense: games pulse it for tens of ms */
 #define RUMBLE_POLL_MS   16
+/* At most one new set-up per announce burst: the pad repeats it every 500 ms until answered */
+#define GIP_REINIT_EVERY_MS 1000
 
 #define RAW_LOG_FOR_MS   90000
 #define RAW_LOG_EVERY_MS 250
@@ -389,7 +429,7 @@ static void *usb_reader_worker(void *arg)
     uint32_t reports = 0, unparsed = 0, last_buttons = 0;
 #ifdef __PROSPERO__
     uint8_t rumble_sent[2] = {0, 0}, gip_seq = 1;
-    long last_rumble_poll = 0;
+    long last_rumble_poll = 0, last_announce_t = 0;
 #endif
 
     log_line("usb_hotplug: Reader thread started for slot %d (%s on %s)",
@@ -414,41 +454,7 @@ static void *usb_reader_worker(void *arg)
 #ifdef __PROSPERO__
     int is_xbox_one = (dev->drv->flags & PADDRV_GIP) != 0;
     int is_genuine_x360 = (dev->drv->flags & PADDRV_X360_KEEPALIVE) != 0;
-    if (dev->use_fs && dev->has_out && is_xbox_one) {
-        /* The order Linux xpad.c and SDL use, each packet with its own sequence number: SDL and
-         * xpad number every packet, and a pad may drop one that repeats the last number. "Security
-         * passed" and the neutral rumble are sent by both to every GIP pad; without them a Series
-         * pad took rumble packets and did not move (PS5, 15 Dec). */
-        static const uint8_t power_on[] = {0x05, 0x20, 0x00, 0x01, 0x00};
-        static const uint8_t s_init[] = {
-            0x05, 0x20, 0x00, 0x0f, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x55, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-        };
-        static const uint8_t led_on[] = {0x0a, 0x20, 0x00, 0x03, 0x00, 0x01, 0x14};
-        static const uint8_t security_passed[] = {0x06, 0x20, 0x00, 0x02, 0x01, 0x00};
-        static const uint8_t rumble_setup[] = {0x09, 0x00, 0x00, 0x09, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0xeb};
-        int r1 = gip_send(dev, power_on, sizeof(power_on), &gip_seq);
-        usleep(10000);
-        int r2 = gip_send(dev, s_init, sizeof(s_init), &gip_seq);
-        usleep(10000);
-        int r3 = gip_send(dev, led_on, sizeof(led_on), &gip_seq);
-        usleep(10000);
-        int r4 = gip_send(dev, security_passed, sizeof(security_passed), &gip_seq);
-        usleep(10000);
-        int r5 = gip_send(dev, rumble_setup, sizeof(rumble_setup), &gip_seq);
-        log_line("usb_hotplug: GIP power/s_init/led/security/rumble sent on slot %d -> %d %d %d %d %d",
-                 dev->slot, r1, r2, r3, r4, r5);
-
-        /* A short buzz on connect: rumble can be checked without a game */
-        uint8_t cmd[GIP_RUMBLE_LEN];
-        usleep(10000);
-        pad_driver_gip_rumble(gip_seq, 160, 160, cmd);
-        int rb = gip_send(dev, cmd, sizeof(cmd), &gip_seq);
-        usleep(250000);
-        pad_driver_gip_rumble(gip_seq, 0, 0, cmd);
-        int ro = gip_send(dev, cmd, sizeof(cmd), &gip_seq);
-        log_line("usb_hotplug: slot %d hello buzz -> %d, off -> %d", dev->slot, rb, ro);
-    }
+    if (dev->use_fs && dev->has_out && is_xbox_one) gip_start(dev, &gip_seq, 1);
     if (dev->use_fs && dev->has_out && dev->type == CTRL_NINTENDO_SWITCH_PRO) {
         /* What a Switch sends on the interrupt OUT endpoint (Linux hid-nintendo): handshake, then
          * "no timeout", then full reports. An 8BitDo receiver in Switch Pro mode dropped off USB
@@ -511,6 +517,15 @@ static void *usb_reader_worker(void *arg)
             n = usb_fs_recv_packet(dev, report, sizeof(report), 15);
             if (n > 0 && is_xbox_one) {
                 ack_gip_packet(dev, report, n);
+                /* Announce: the pad reset and waits to be set up again, as at power-on (SDL).
+                 * A Series pad sent it every 500 ms after a pause, and no input (PS5, 15 Dec). */
+                if (n >= 4 && report[0] == 0x02 && (report[1] & 0x20) && dev->has_out &&
+                    cur_time - last_announce_t >= GIP_REINIT_EVERY_MS) {
+                    last_announce_t = cur_time;
+                    log_line("usb_hotplug: slot %d GIP pad announced itself again: setting it up", dev->slot);
+                    gip_start(dev, &gip_seq, 0);
+                    rumble_sent[0] = rumble_sent[1] = 0;
+                }
             }
         }
 #else

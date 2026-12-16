@@ -870,7 +870,7 @@ int vpad_slot_is_free(int slot)
 
 #ifdef __PROSPERO__
 #define REMOTE_LOG_MAX_BYTES 96
-#define REMOTE_LOG_EVERY_MS  250
+#define REMOTE_LOG_EVERY_MS  50
 
 /* Logs the whole setting when it changes: only [3], [4] and the light bar are known, and a PS5
  * game may move other bytes. A diagnostic for PS5-game rumble; rate-limited per slot. */
