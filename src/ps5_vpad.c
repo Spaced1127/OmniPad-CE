@@ -867,6 +867,32 @@ int vpad_slot_is_free(int slot)
 #define REMOTE_LARGE_MOTOR  3
 #define REMOTE_SMALL_MOTOR  4
 
+#ifdef __PROSPERO__
+#define REMOTE_LOG_MAX_BYTES 96
+#define REMOTE_LOG_EVERY_MS  250
+
+/* Logs the whole setting when it changes: only [3], [4] and the light bar are known, and a PS5
+ * game may move other bytes. A diagnostic for PS5-game rumble; rate-limited per slot. */
+static void log_remote_setting_change(int slot, const uint8_t *setting)
+{
+    static uint8_t s_prev[MAX_SLOTS][REMOTE_SETTING_SIZE];
+    static long s_logged_at[MAX_SLOTS];
+    if (memcmp(s_prev[slot], setting, REMOTE_SETTING_SIZE) == 0) return;
+    long now = now_ms();
+    if (now - s_logged_at[slot] < REMOTE_LOG_EVERY_MS) return;
+    int changed_from = 0, last = -1;
+    while (changed_from < REMOTE_SETTING_SIZE && s_prev[slot][changed_from] == setting[changed_from]) changed_from++;
+    for (int i = 0; i < REMOTE_SETTING_SIZE; i++) if (setting[i]) last = i;
+    memcpy(s_prev[slot], setting, REMOTE_SETTING_SIZE);
+    s_logged_at[slot] = now;
+    int n = last + 1 > REMOTE_LOG_MAX_BYTES ? REMOTE_LOG_MAX_BYTES : last + 1;
+    char hex[REMOTE_LOG_MAX_BYTES * 3 + 1];
+    hex_dump(setting, (size_t)(n > 0 ? n : 0), hex, sizeof(hex));
+    log_line("vpad: slot %d remote setting changed at [%d], last non-zero [%d]: %s",
+             slot + 1, changed_from, last, n > 0 ? hex : "(all zero)");
+}
+#endif
+
 int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
 {
     if (!strong || !weak) return 0;
@@ -893,6 +919,7 @@ int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
         return 0;
     }
     s_last_error[slot] = 0;
+    log_remote_setting_change(slot, s_setting[slot]);
     *strong = s_setting[slot][REMOTE_LARGE_MOTOR];
     *weak = s_setting[slot][REMOTE_SMALL_MOTOR];
     return 1;
