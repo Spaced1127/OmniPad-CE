@@ -341,6 +341,17 @@ static void ack_gip_packet(usb_slot_device_t *dev, const uint8_t *report, int co
     }
 }
 
+/* Sends one GIP packet with the next sequence number of this pad (1..255, then 1 again) */
+static int gip_send(usb_slot_device_t *dev, const uint8_t *pkt, uint32_t len, uint8_t *seq)
+{
+    uint8_t buf[64];
+    if (len < 4 || len > sizeof(buf)) return -1;
+    memcpy(buf, pkt, len);
+    buf[2] = (*seq)++;
+    if (!*seq) *seq = 1;
+    return usb_fs_send_packet(dev, buf, len, 80);
+}
+
 #endif /* __PROSPERO__ */
 
 /* Raw reports are logged while a pad is new: reports showed the decoded state only on a button
@@ -404,18 +415,39 @@ static void *usb_reader_worker(void *arg)
     int is_xbox_one = (dev->drv->flags & PADDRV_GIP) != 0;
     int is_genuine_x360 = (dev->drv->flags & PADDRV_X360_KEEPALIVE) != 0;
     if (dev->use_fs && dev->has_out && is_xbox_one) {
+        /* The order Linux xpad.c and SDL use, each packet with its own sequence number: SDL and
+         * xpad number every packet, and a pad may drop one that repeats the last number. "Security
+         * passed" and the neutral rumble are sent by both to every GIP pad; without them a Series
+         * pad took rumble packets and did not move (PS5, 15 Dec). */
         static const uint8_t power_on[] = {0x05, 0x20, 0x00, 0x01, 0x00};
         static const uint8_t s_init[] = {
             0x05, 0x20, 0x00, 0x0f, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x55, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
         };
         static const uint8_t led_on[] = {0x0a, 0x20, 0x00, 0x03, 0x00, 0x01, 0x14};
-        usb_fs_send_packet(dev, power_on, sizeof(power_on), 80);
+        static const uint8_t security_passed[] = {0x06, 0x20, 0x00, 0x02, 0x01, 0x00};
+        static const uint8_t rumble_setup[] = {0x09, 0x00, 0x00, 0x09, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0xeb};
+        int r1 = gip_send(dev, power_on, sizeof(power_on), &gip_seq);
         usleep(10000);
-        usb_fs_send_packet(dev, s_init, sizeof(s_init), 80);
+        int r2 = gip_send(dev, s_init, sizeof(s_init), &gip_seq);
         usleep(10000);
-        usb_fs_send_packet(dev, led_on, sizeof(led_on), 80);
-        log_line("usb_hotplug: GIP power/s_init/led sent on slot %d", dev->slot);
+        int r3 = gip_send(dev, led_on, sizeof(led_on), &gip_seq);
+        usleep(10000);
+        int r4 = gip_send(dev, security_passed, sizeof(security_passed), &gip_seq);
+        usleep(10000);
+        int r5 = gip_send(dev, rumble_setup, sizeof(rumble_setup), &gip_seq);
+        log_line("usb_hotplug: GIP power/s_init/led/security/rumble sent on slot %d -> %d %d %d %d %d",
+                 dev->slot, r1, r2, r3, r4, r5);
+
+        /* A short buzz on connect: rumble can be checked without a game */
+        uint8_t cmd[GIP_RUMBLE_LEN];
+        usleep(10000);
+        pad_driver_gip_rumble(gip_seq, 160, 160, cmd);
+        int rb = gip_send(dev, cmd, sizeof(cmd), &gip_seq);
+        usleep(250000);
+        pad_driver_gip_rumble(gip_seq, 0, 0, cmd);
+        int ro = gip_send(dev, cmd, sizeof(cmd), &gip_seq);
+        log_line("usb_hotplug: slot %d hello buzz -> %d, off -> %d", dev->slot, rb, ro);
     }
     if (dev->use_fs && dev->has_out && dev->type == CTRL_NINTENDO_SWITCH_PRO) {
         /* What a Switch sends on the interrupt OUT endpoint (Linux hid-nintendo): handshake, then
@@ -458,9 +490,8 @@ static void *usb_reader_worker(void *arg)
             vpad_get_rumble(dev->slot, &strong, &weak);
             if (strong != rumble_sent[0] || weak != rumble_sent[1]) {
                 uint8_t cmd[GIP_RUMBLE_LEN];
-                int len = pad_driver_gip_rumble(gip_seq++, strong, weak, cmd);
-                if (!gip_seq) gip_seq = 1;
-                int r = usb_fs_send_packet(dev, cmd, (uint32_t)len, 40);
+                int len = pad_driver_gip_rumble(0, strong, weak, cmd);
+                int r = gip_send(dev, cmd, (uint32_t)len, &gip_seq);
                 if (r > 0) {
                     if (!rumble_sent[0] && !rumble_sent[1]) log_line("usb_hotplug: slot %d rumble on (%u/%u)", dev->slot, strong, weak);
                     else if (!strong && !weak) log_line("usb_hotplug: slot %d rumble off", dev->slot);
@@ -571,8 +602,8 @@ static void *usb_reader_worker(void *arg)
     /* The pad may still be plugged in (slot freed from the dashboard, OmniPad stopping): don't leave it rumbling */
     if (dev->use_fs && dev->has_out && (rumble_sent[0] || rumble_sent[1])) {
         uint8_t cmd[GIP_RUMBLE_LEN];
-        int len = pad_driver_gip_rumble(gip_seq, 0, 0, cmd);
-        usb_fs_send_packet(dev, cmd, (uint32_t)len, 40);
+        int len = pad_driver_gip_rumble(0, 0, 0, cmd);
+        gip_send(dev, cmd, (uint32_t)len, &gip_seq);
     }
     if (dev->use_fs && dev->fd >= 0) {
         struct usb_fs_uninit uninit;
