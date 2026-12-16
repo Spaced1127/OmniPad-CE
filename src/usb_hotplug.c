@@ -405,8 +405,9 @@ static void gip_start(usb_slot_device_t *dev, uint8_t *gip_seq, int hello)
 /* Gas hum while driving: right trigger motor 0..100. Guesses, to be tuned on the pad */
 #define DRIVE_MIN_ZONES     4
 #define DRIVE_MIN_R2        64
-#define DRIVE_BASE          18
-#define DRIVE_PER_ZONE      8
+#define DRIVE_BASE          12      /* 18 felt a bit strong (PS5, 15 Dec) */
+#define DRIVE_PER_ZONE      6
+#define DRIVE_FADE_MS       600
 
 #define RAW_LOG_FOR_MS   90000
 #define RAW_LOG_EVERY_MS 250
@@ -440,6 +441,8 @@ static void *usb_reader_worker(void *arg)
     long last_rumble_poll = 0, last_announce_t = 0, kick_until = 0;
     int r2_was_down = 0;
     uint8_t last_r2 = 0;
+    int last_zones = 0;
+    long zones_changed_at = -100000;
 #endif
 
     log_line("usb_hotplug: Reader thread started for slot %d (%s on %s)",
@@ -507,11 +510,20 @@ static void *usb_reader_worker(void *arg)
             uint8_t rt = cur_time < kick_until ? TRIGGER_KICK_LEVEL : 0;
             /* Driving: GTA VI sends no rumble for wheelspin, only a gas resistance that grows and
              * shrinks (4 to 6 of 10 sections in a donut; 3 or fewer on foot) (PS5, 15 Dec). The
-             * right trigger hums with it, scaled by how far the gas is pressed. */
+             * right trigger hums with its changes, scaled by how far the gas is pressed. */
             int zones = vpad_r2_feedback_zones(dev->slot);
-            if (!rt && zones >= DRIVE_MIN_ZONES && last_r2 >= DRIVE_MIN_R2) {
+            if (zones != last_zones) {
+                if (zones >= DRIVE_MIN_ZONES) zones_changed_at = cur_time;
+                last_zones = zones;
+            }
+            /* Only after a change, fading out: the resistance flips several times a second in a
+             * donut and stays put on a straight, where a steady hum was annoying (PS5, 15 Dec) */
+            long since = cur_time - zones_changed_at;
+            if (!rt && zones >= DRIVE_MIN_ZONES && last_r2 >= DRIVE_MIN_R2 && since < DRIVE_FADE_MS) {
                 unsigned level = DRIVE_BASE + (unsigned)(zones - DRIVE_MIN_ZONES) * DRIVE_PER_ZONE;
-                rt = (uint8_t)(level * last_r2 / 255u);
+                level = level * last_r2 / 255u;
+                level = level * (unsigned)(DRIVE_FADE_MS - since) / DRIVE_FADE_MS;
+                rt = (uint8_t)(level & ~3u);    /* steps of 4: fewer packets while it fades */
             }
             if (strong != rumble_sent[0] || weak != rumble_sent[1] || rt != rumble_sent[2]) {
                 uint8_t cmd[GIP_RUMBLE_LEN];
