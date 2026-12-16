@@ -8,7 +8,7 @@ SHA-256, and icons.json with the OmniPad icon.
 Both files go next to the ELF and are uploaded with it to the GitHub release (issue 16). GitHub
 serves the newest release's copy at a fixed address, the one users add to the manager:
 
-    https://github.com/jpemendonca/OmniPad-CE/releases/latest/download/payloads.json
+    https://github.com/Spaced1127/OmniPad-CE/releases/latest/download/payloads.json
 
 `latest` skips pre-releases, so test builds never reach users this way. `filename` stays
 OmniPad-CE.elf, so an autoload entry in the manager keeps working across updates.
@@ -29,7 +29,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO = "jpemendonca/OmniPad-CE"
+REPO = "Spaced1127/OmniPad-CE"
 ASSET = "OmniPad-CE.elf"
 ICON = os.path.join(ROOT, "assets", "icon128.png")
 ICON_KEY = "omnipad"
@@ -60,7 +60,7 @@ def catalog(version, sha, date):
             "description": DESCRIPTION,
             "category": "Utilities & Tools",
             "checksum": sha,
-            "author": "jpemendonca",
+            "author": "Spaced1127 (fork of jpemendonca)",
             "icon_key": ICON_KEY,
             "source": f"https://github.com/{REPO}",
             "details_url": f"https://github.com/{REPO}#readme",

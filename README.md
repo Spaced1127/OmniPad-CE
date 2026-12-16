@@ -6,6 +6,8 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 [![Language](https://img.shields.io/badge/Language-C99-f59e0b?style=flat-square)](src/)
 [![License](https://img.shields.io/badge/License-GPL%20v3.0-blue?style=flat-square)](LICENSE)
 
+> **This is a fork of [jpemendonca/OmniPad-CE](https://github.com/jpemendonca/OmniPad-CE) that adds controller vibration.** Game rumble reaches Xbox One/Series pads over USB and pads over Bluetooth, and on a wired Xbox One/Series pad the trigger motors add a kick on shots and a hum with the gas while driving (tuned on GTA VI). See [Rumble](#rumble). Everything else is the original project's work.
+
 **Em português: [Comece aqui](docs/COMECE_AQUI.md)**, o passo a passo e o que fazer se não funcionar.
 
 > What OmniPad CE gives you:
@@ -16,7 +18,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 > - Notifications and dashboard in the console's language (8 languages), and a Portuguese guide.
 > - One driver per controller model.
 >
-> Bugs and requests go to [Issues](https://github.com/jpemendonca/OmniPad-CE/issues). Paste the dashboard's **Copy diagnostics** text into them, or press **Something wrong? Send a report** on the dashboard and quote the code it gives you.
+> Bugs and requests go to [Issues](https://github.com/Spaced1127/OmniPad-CE/issues). Paste the dashboard's **Copy diagnostics** text into them, or press **Something wrong? Send a report** on the dashboard and quote the code it gives you.
 >
 > If OmniPad CE helps you, you can support it on [Ko-fi](https://ko-fi.com/jpemendonca), or with Pix on [LivePix](https://livepix.gg/jpemendonca) from Brazil. The Support button on the dashboard shows both, with a QR code to scan from the TV.
 
@@ -49,7 +51,11 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 
 The official DualSense stays player 1 on the console's own radio. OmniPad never touches that radio.
 
-Rumble: Xbox One/Series pads over USB and pads over Bluetooth rumble in PS4 games and in PS5 games that send classic rumble. PS5 games that only use DualSense haptics do not rumble: a virtual pad never gets haptics.
+## Rumble
+
+- **Main motors:** Xbox One/Series pads over USB, and pads over Bluetooth, rumble in PS4 games and in PS5 games that send classic rumble (GTA VI: crashes and bumps). Short, weak pulses are lengthened and lifted so the motors are felt. A wired Xbox pad buzzes briefly when it connects.
+- **Trigger motors (Xbox One/Series over USB):** while a game gives a trigger a weapon effect, each R2 press kicks the right trigger. While driving in GTA VI, the right trigger hums softly with the gas, with bursts when the game changes the gas resistance (wheelspin). Other games may not set the effects these read.
+- **Not possible yet:** PS5 games that only use DualSense haptics do not rumble: a virtual pad never gets haptics. Over Bluetooth the Xbox Series pad needs an adapter that does Bluetooth LE (TP-Link UB500); a CSR 4.0 clone does not.
 
 Not supported: adaptive triggers and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
 
@@ -69,7 +75,7 @@ Full tables with VID:PID: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
 
    **Updates from the dashboard:** when a new version is out, a balloon at the top of the dashboard says so. Press **Update** and confirm: OmniPad downloads it from this repository's latest release, checks its SHA-256, and restarts as the new version. Turn off or unplug the controllers first, since they drop while it restarts. If your loader does not take payloads on port 9021, the file waits in `/data/anypad/update/` for you to send it. Versions after 1.7.4 update this way.
 
-   **Updates through PLK Payload Manager:** add `https://github.com/jpemendonca/OmniPad-CE/releases/latest/download/payloads.json` as a custom repository. OmniPad CE then shows up in its list, and each new version installs from there, checked against its SHA-256. Releases from 1.7.2 on carry this catalog.
+   **Updates through PLK Payload Manager:** add `https://github.com/Spaced1127/OmniPad-CE/releases/latest/download/payloads.json` as a custom repository. OmniPad CE then shows up in its list, and each new version installs from there, checked against its SHA-256. Releases from 1.7.2 on carry this catalog.
 3. Connect a controller:
    - **USB cable or 2.4 GHz dongle:** plug it into any USB port.
    - **Bluetooth:** plug a USB Bluetooth adapter into the PS5 (see below), then put the controller in pairing mode. On a DS4, hold Share + PS until the light flashes fast. OmniPad finds it by itself. Next time, pressing PS is enough.

@@ -55,7 +55,7 @@ Shared state goes through `ps5_vpad.c` (`g_vpad_mutex`) and small mutex-guarded 
 
 The payload updates itself from this repository's latest GitHub release (`update.c`, maintainer, 10 Dec). The design is the one PS5 Download Manager shipped and walked on the PS5 the same day.
 
-1. 10 seconds after start, and every 6 hours, `GET https://api.github.com/repos/jpemendonca/OmniPad-CE/releases/latest`, with the certificate checked. Releases are never pre-releases, so this is the newest.
+1. 10 seconds after start, and every 6 hours, `GET https://api.github.com/repos/Spaced1127/OmniPad-CE/releases/latest`, with the certificate checked. Releases are never pre-releases, so this is the newest.
 2. A tag newer than `ANYPAD_VERSION` (numbers only, `v` optional, labels ignored) is an update, and a balloon at the top of the dashboard says so. Nothing happens until the user presses Update in it and confirms. The release must have `OmniPad-CE.elf` with a `sha256:` digest, which GitHub gives for every asset.
 3. It is downloaded into `/data/anypad/update/` without checking the certificate: the PS5 does not verify with the embedded roots, and its own list failed `release-assets.githubusercontent.com`, where GitHub sends the file (PS5 Download Manager, PS5, 10 Dec). The SHA-256 comes from `api.github.com`, whose certificate is checked, so a changed file is still refused (maintainer's choice, 10 Dec). The file is kept only if it starts with the ELF magic, has a plausible size (100 KB to 16 MB), and its SHA-256 matches. Otherwise it is deleted and the balloon says why.
 4. It is sent to the loader's elfldr on `127.0.0.1:9021`, the port payloads are sent to. The new copy starts and stops this one with the stop flag and the pid file, as when the user sends it by hand. The dashboard reloads when `/api/state` answers with another version or build, so it shows the new copy's page. The downloaded `OmniPad-CE.elf` and a `version.txt` fallback stay in `/data/anypad/update/`.
@@ -134,7 +134,7 @@ There are none. No `.env`, keys or accounts. The external inputs are the Realtek
 
 ## Releases
 
-GitHub releases on `jpemendonca/OmniPad-CE`. Assets: `OmniPad-CE.elf` and the Realtek licence file. The self-update looks for `OmniPad-CE.elf` by that name in `releases/latest`, so the name stays and no release is a pre-release. A release is published only on the maintainer's explicit request. The steps are in `AGENTS.md`.
+GitHub releases on `Spaced1127/OmniPad-CE` (this fork; upstream is `jpemendonca/OmniPad-CE`). Assets: `OmniPad-CE.elf` and the Realtek licence file. The self-update looks for `OmniPad-CE.elf` by that name in `releases/latest`, so the name stays and no release is a pre-release. A release is published only on the maintainer's explicit request. The steps are in `AGENTS.md`.
 
 ## Decisions
 
