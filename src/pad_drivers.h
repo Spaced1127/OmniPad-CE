@@ -59,4 +59,8 @@ int pad_driver_parse(const pad_driver_t *drv, const uint8_t *data, size_t len, p
  * are 0..255, as the virtual DualSense reports them. Returns GIP_RUMBLE_LEN. */
 int pad_driver_gip_rumble(uint8_t seq, uint8_t strong, uint8_t weak, uint8_t out[GIP_RUMBLE_LEN]);
 
+/* The same with the trigger motors too: lt and rt are 0..100, as Linux xpad.c and SDL send them */
+int pad_driver_gip_rumble_triggers(uint8_t seq, uint8_t strong, uint8_t weak, uint8_t lt, uint8_t rt,
+                                   uint8_t out[GIP_RUMBLE_LEN]);
+
 #endif /* PAD_DRIVERS_H */

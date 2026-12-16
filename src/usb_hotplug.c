@@ -399,6 +399,9 @@ static void gip_start(usb_slot_device_t *dev, uint8_t *gip_seq, int hello)
 #define RUMBLE_POLL_MS   16
 /* At most one new set-up per announce burst: the pad repeats it every 500 ms until answered */
 #define GIP_REINIT_EVERY_MS 1000
+/* Right trigger motor on a shot: 0..100, and how long (ms). A guess, to be tuned on the pad */
+#define TRIGGER_KICK_LEVEL  100
+#define TRIGGER_KICK_MS     90
 
 #define RAW_LOG_FOR_MS   90000
 #define RAW_LOG_EVERY_MS 250
@@ -428,8 +431,9 @@ static void *usb_reader_worker(void *arg)
     int last_raw_len = 0;
     uint32_t reports = 0, unparsed = 0, last_buttons = 0;
 #ifdef __PROSPERO__
-    uint8_t rumble_sent[2] = {0, 0}, gip_seq = 1;
-    long last_rumble_poll = 0, last_announce_t = 0;
+    uint8_t rumble_sent[3] = {0, 0, 0}, gip_seq = 1;
+    long last_rumble_poll = 0, last_announce_t = 0, kick_until = 0;
+    int r2_was_down = 0;
 #endif
 
     log_line("usb_hotplug: Reader thread started for slot %d (%s on %s)",
@@ -494,15 +498,18 @@ static void *usb_reader_worker(void *arg)
             last_rumble_poll = cur_time;
             uint8_t strong, weak;
             vpad_get_rumble(dev->slot, &strong, &weak);
-            if (strong != rumble_sent[0] || weak != rumble_sent[1]) {
+            uint8_t rt = cur_time < kick_until ? TRIGGER_KICK_LEVEL : 0;
+            if (strong != rumble_sent[0] || weak != rumble_sent[1] || rt != rumble_sent[2]) {
                 uint8_t cmd[GIP_RUMBLE_LEN];
-                int len = pad_driver_gip_rumble(0, strong, weak, cmd);
+                int len = pad_driver_gip_rumble_triggers(0, strong, weak, 0, rt, cmd);
                 int r = gip_send(dev, cmd, (uint32_t)len, &gip_seq);
                 if (r > 0) {
-                    if (!rumble_sent[0] && !rumble_sent[1]) log_line("usb_hotplug: slot %d rumble on (%u/%u)", dev->slot, strong, weak);
-                    else if (!strong && !weak) log_line("usb_hotplug: slot %d rumble off", dev->slot);
+                    if (rt && !rumble_sent[2]) log_line("usb_hotplug: slot %d trigger kick", dev->slot);
+                    if (!rumble_sent[0] && !rumble_sent[1] && (strong || weak)) log_line("usb_hotplug: slot %d rumble on (%u/%u)", dev->slot, strong, weak);
+                    else if ((rumble_sent[0] || rumble_sent[1]) && !strong && !weak) log_line("usb_hotplug: slot %d rumble off", dev->slot);
                     rumble_sent[0] = strong;
                     rumble_sent[1] = weak;
+                    rumble_sent[2] = rt;
                 } else if (cur_time - last_log_t > 2000) {
                     last_log_t = cur_time;
                     log_line("usb_hotplug: slot %d rumble %u/%u not sent (%d)", dev->slot, strong, weak, r);
@@ -517,14 +524,16 @@ static void *usb_reader_worker(void *arg)
             n = usb_fs_recv_packet(dev, report, sizeof(report), 15);
             if (n > 0 && is_xbox_one) {
                 ack_gip_packet(dev, report, n);
-                /* Announce: the pad reset and waits to be set up again, as at power-on (SDL).
-                 * A Series pad sent it every 500 ms after a pause, and no input (PS5, 15 Dec). */
-                if (n >= 4 && report[0] == 0x02 && (report[1] & 0x20) && dev->has_out &&
+                /* Announce from the pad itself (client 0): it reset and waits to be set up again,
+                 * as at power-on (SDL). A Series pad also announces a client 1 every 500 ms while
+                 * its input goes on (PS5, 15 Dec): that one is left alone, since setting the pad
+                 * up again sends motors off. */
+                if (n >= 4 && report[0] == 0x02 && (report[1] & 0x20) && (report[1] & 0x0f) == 0 && dev->has_out &&
                     cur_time - last_announce_t >= GIP_REINIT_EVERY_MS) {
                     last_announce_t = cur_time;
                     log_line("usb_hotplug: slot %d GIP pad announced itself again: setting it up", dev->slot);
                     gip_start(dev, &gip_seq, 0);
-                    rumble_sent[0] = rumble_sent[1] = 0;
+                    rumble_sent[0] = rumble_sent[1] = rumble_sent[2] = 0;
                 }
             }
         }
@@ -576,6 +585,14 @@ static void *usb_reader_worker(void *arg)
                 }
                 vpad_update(dev->slot, &st);
                 last_data_time = cur_time;
+#ifdef __PROSPERO__
+                /* A weapon trigger effect makes a DualSense's R2 kick as it is pulled: here, a short
+                 * buzz of the right trigger motor on each press (an R2 press is a shot in GTA VI) */
+                int r2_down = (st.buttons & PAD_BTN_R2) != 0;
+                if (is_xbox_one && r2_down && !r2_was_down && vpad_weapon_trigger_active(dev->slot))
+                    kick_until = cur_time + TRIGGER_KICK_MS;
+                r2_was_down = r2_down;
+#endif
 
                 if (st.buttons != 0 && (cur_time - last_log_t > 300)) {
                     last_log_t = cur_time;
@@ -615,7 +632,7 @@ static void *usb_reader_worker(void *arg)
 
 #ifdef __PROSPERO__
     /* The pad may still be plugged in (slot freed from the dashboard, OmniPad stopping): don't leave it rumbling */
-    if (dev->use_fs && dev->has_out && (rumble_sent[0] || rumble_sent[1])) {
+    if (dev->use_fs && dev->has_out && (rumble_sent[0] || rumble_sent[1] || rumble_sent[2])) {
         uint8_t cmd[GIP_RUMBLE_LEN];
         int len = pad_driver_gip_rumble(0, 0, 0, cmd);
         gip_send(dev, cmd, (uint32_t)len, &gip_seq);

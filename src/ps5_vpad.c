@@ -867,6 +867,25 @@ int vpad_slot_is_free(int slot)
 #define REMOTE_SETTING_SIZE 256
 #define REMOTE_LARGE_MOTOR  3
 #define REMOTE_SMALL_MOTOR  4
+/* The two trigger-effect blocks start here; their first byte is the effect's mode. 0x21 while
+ * aiming and 0x25 then 0x05 in a pause, in GTA VI (PS5, 15 Dec). 0x25 and 0x26 match the
+ * DualSense's weapon and vibration modes as the community documents them (not checked here). */
+#define REMOTE_TRIGGER_A    10
+#define REMOTE_TRIGGER_B    21
+#define TRIGGER_MODE_WEAPON    0x25
+#define TRIGGER_MODE_VIBRATION 0x26
+
+static uint8_t s_trigger_mode[MAX_SLOTS][2];
+
+int vpad_weapon_trigger_active(int slot)
+{
+    if (slot < 0 || slot >= MAX_SLOTS) return 0;
+    for (int i = 0; i < 2; i++) {
+        uint8_t m = s_trigger_mode[slot][i];
+        if (m == TRIGGER_MODE_WEAPON || m == TRIGGER_MODE_VIBRATION) return 1;
+    }
+    return 0;
+}
 
 #ifdef __PROSPERO__
 #define REMOTE_LOG_MAX_BYTES 96
@@ -904,7 +923,10 @@ int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
     int live = g_slots[slot].status == VP_READY;
     int32_t handle = g_slots[slot].handle > 0 ? g_slots[slot].handle : g_slots[slot].alt_handle;
     pthread_mutex_unlock(&g_vpad_mutex);
-    if (!live || handle <= 0) return 0;
+    if (!live || handle <= 0) {
+        s_trigger_mode[slot][0] = s_trigger_mode[slot][1] = 0;
+        return 0;
+    }
 
 #ifdef __PROSPERO__
     /* One buffer per slot: each slot is read by one thread only (its USB reader or the Bluetooth thread) */
@@ -921,6 +943,8 @@ int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
     }
     s_last_error[slot] = 0;
     log_remote_setting_change(slot, s_setting[slot]);
+    s_trigger_mode[slot][0] = s_setting[slot][REMOTE_TRIGGER_A];
+    s_trigger_mode[slot][1] = s_setting[slot][REMOTE_TRIGGER_B];
     *strong = s_setting[slot][REMOTE_LARGE_MOTOR];
     *weak = s_setting[slot][REMOTE_SMALL_MOTOR];
     static rumble_shaper_t s_shaper[MAX_SLOTS];

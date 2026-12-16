@@ -645,6 +645,9 @@ static void test_gip_rumble_matchesXpad(void)
     pad_driver_gip_rumble(0x08, 0, 0, out);
     CHECK(out[8] == 0 && out[9] == 0, "GIP rumble off keeps both motors at 0: %u %u", out[8], out[9]);
     CHECK(out[2] == 0x08, "GIP rumble carries its sequence number: %02x", out[2]);
+    pad_driver_gip_rumble_triggers(0x09, 0, 0, 30, 250, out);
+    CHECK(out[6] == 30 && out[7] == 100, "trigger motors in [6] left and [7] right, at most 100: %u %u", out[6], out[7]);
+    CHECK(out[8] == 0 && out[9] == 0, "trigger rumble leaves the main motors off: %u %u", out[8], out[9]);
 }
 
 static void test_dragonrise_severalReports_readsTheLast(void)

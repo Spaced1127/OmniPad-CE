@@ -42,6 +42,9 @@ void vpad_update(int slot, const pad_state_t *st);
 /* Rumble a game asks of the slot's virtual DualSense, 0..255 per motor. Returns 1 when it was
  * read, 0 (both motors 0) if the slot is not live or the console refused the read. */
 int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak);
+/* 1 while the game gives either trigger of the slot's virtual DualSense a weapon or vibration
+ * effect, as last read by vpad_get_rumble (call it from the same thread). */
+int vpad_weapon_trigger_active(int slot);
 /* Buttons pressed since the last call, before the rules of remap.c: a quick tap can fall between
  * two reads of the dashboard, which needs it to map buttons. */
 uint32_t vpad_take_raw_seen(int slot);
