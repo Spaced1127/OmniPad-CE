@@ -48,6 +48,9 @@ int vpad_weapon_trigger_active(int slot);
 /* How many of the 10 sections of R2's travel the game makes push back with a feedback effect
  * (0 when there is none), as last read by vpad_get_rumble (call it from the same thread). */
 int vpad_r2_feedback_zones(int slot);
+/* 1 while the triggers look like driving in GTA VI: gas feedback on R2 and the brake effect on L2
+ * (feedback on section 7 only), as last read by vpad_get_rumble (same thread). */
+int vpad_driving(int slot);
 /* Buttons pressed since the last call, before the rules of remap.c: a quick tap can fall between
  * two reads of the dashboard, which needs it to map buttons. */
 uint32_t vpad_take_raw_seen(int slot);

@@ -878,7 +878,19 @@ int vpad_slot_is_free(int slot)
 #define TRIGGER_MODE_FEEDBACK  0x21
 
 static uint8_t s_trigger_mode[MAX_SLOTS][2];
+static uint16_t s_l2_zones[MAX_SLOTS];
 static uint16_t s_r2_zones[MAX_SLOTS];   /* the first block's zone mask: it follows the gas (R2) in GTA VI (PS5, 15 Dec) */
+
+/* Every drive in GTA VI showed the brake as feedback on section 7 alone (21 80 00); on foot L2 had
+ * all ten (21 ff 03) or a weapon effect (PS5, 15 Dec) */
+#define DRIVING_BRAKE_ZONES 0x0080
+
+int vpad_driving(int slot)
+{
+    if (slot < 0 || slot >= MAX_SLOTS) return 0;
+    return s_trigger_mode[slot][0] == TRIGGER_MODE_FEEDBACK && s_trigger_mode[slot][1] == TRIGGER_MODE_FEEDBACK &&
+           (s_l2_zones[slot] & 0x3ff) == DRIVING_BRAKE_ZONES;
+}
 
 int vpad_r2_feedback_zones(int slot)
 {
@@ -959,6 +971,7 @@ int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
     /* Feedback mode: a 10-bit mask of the active sections follows the mode byte, low byte first
      * (the DualSense format as the community documents it, not checked here) */
     s_r2_zones[slot] = (uint16_t)(s_setting[slot][REMOTE_TRIGGER_A + 1] | (s_setting[slot][REMOTE_TRIGGER_A + 2] << 8));
+    s_l2_zones[slot] = (uint16_t)(s_setting[slot][REMOTE_TRIGGER_B + 1] | (s_setting[slot][REMOTE_TRIGGER_B + 2] << 8));
     *strong = s_setting[slot][REMOTE_LARGE_MOTOR];
     *weak = s_setting[slot][REMOTE_SMALL_MOTOR];
     static rumble_shaper_t s_shaper[MAX_SLOTS];
