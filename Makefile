@@ -58,6 +58,8 @@ host-test:
 	./$(BUILD)/test_update
 	clang -O1 -Isrc tests/test_ui_text.c src/ui_text.c -o $(BUILD)/test_ui_text
 	./$(BUILD)/test_ui_text
+	clang -O1 -Wall -Wextra -Werror -Isrc tests/test_rumble.c src/rumble.c -o $(BUILD)/test_rumble
+	./$(BUILD)/test_rumble
 	clang -O1 -Isrc tests/test_ps_gate.c -o $(BUILD)/test_ps_gate
 	./$(BUILD)/test_ps_gate
 	clang -O1 -Isrc tests/test_klog_parse.c src/util.c src/log.c -o $(BUILD)/test_klog_parse

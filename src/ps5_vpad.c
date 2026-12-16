@@ -1,4 +1,5 @@
 #include "ps5_vpad.h"
+#include "rumble.h"
 #include "remap.h"
 #include "klog_parse.h"
 #include "ps_gate.h"
@@ -922,6 +923,8 @@ int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
     log_remote_setting_change(slot, s_setting[slot]);
     *strong = s_setting[slot][REMOTE_LARGE_MOTOR];
     *weak = s_setting[slot][REMOTE_SMALL_MOTOR];
+    static rumble_shaper_t s_shaper[MAX_SLOTS];
+    rumble_shape(&s_shaper[slot], now_ms(), strong, weak);
     return 1;
 #else
     return 0;

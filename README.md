@@ -49,7 +49,7 @@ Use third-party controllers on a jailbroken PS5 (FW 7.00 – 13.60). They plug i
 
 The official DualSense stays player 1 on the console's own radio. OmniPad never touches that radio.
 
-Rumble: PS4 games rumble Xbox One/Series pads over USB and pads over Bluetooth (not yet tested on a console). PS5 games do not: the console turns their rumble into DualSense haptics, which a virtual pad never gets.
+Rumble: Xbox One/Series pads over USB and pads over Bluetooth rumble in PS4 games and in PS5 games that send classic rumble. PS5 games that only use DualSense haptics do not rumble: a virtual pad never gets haptics.
 
 Not supported: adaptive triggers and haptics on non-DualSense pads, the touchpad as a surface (it works as a single click), and the Microsoft Xbox Wireless Adapter dongle.
 
