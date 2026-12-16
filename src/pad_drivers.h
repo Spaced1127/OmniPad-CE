@@ -53,4 +53,10 @@ const pad_driver_t *pad_driver_for_xinput_class(uint16_t vid, uint16_t pid);
  * Returns 1 for input, 0 for an unknown packet, PAD_PARSE_STATUS for a known one without input. */
 int pad_driver_parse(const pad_driver_t *drv, const uint8_t *data, size_t len, pad_state_t *st);
 
+#define GIP_RUMBLE_LEN 13
+
+/* Writes the GIP rumble command for a PADDRV_GIP pad (Xbox One/Series over USB): strong and weak
+ * are 0..255, as the virtual DualSense reports them. Returns GIP_RUMBLE_LEN. */
+int pad_driver_gip_rumble(uint8_t seq, uint8_t strong, uint8_t weak, uint8_t out[GIP_RUMBLE_LEN]);
+
 #endif /* PAD_DRIVERS_H */

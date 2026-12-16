@@ -90,6 +90,7 @@ typedef struct {
 /* One pad of the host and the virtual DualSense slot it was given */
 typedef struct {
     int      vslot;          /* -1: none */
+    int      rumbling;       /* game rumble was last sent non-zero */
     pad_info info;
     char     name[64];
     long     ready_at;       /* when its link became ready with no input yet; 0: not waiting */
@@ -606,6 +607,33 @@ static const hci_ops k_usb_ops = {
     .chip_vendor = op_chip_vendor,
 };
 
+/* How often each pad's rumble is read from its virtual DualSense: games pulse it for tens of ms */
+#define BT_RUMBLE_POLL_MS 16
+
+/* Game rumble from each slot's virtual DualSense to the pad behind it. host_set_rumble sends only
+ * on change, so a steady level costs nothing on the radio. */
+static void forward_rumble(host_t *h, long now)
+{
+    static long last_poll;
+    if (now - last_poll < BT_RUMBLE_POLL_MS) return;
+    last_poll = now;
+    for (int i = 0; i < HOST_MAX_PADS; i++) {
+        bt_pad_t *p = &g_bt.pads[i];
+        if (p->vslot < 0 || !host_connected(h, i)) {
+            p->rumbling = 0;
+            continue;
+        }
+        uint8_t strong, weak;
+        vpad_get_rumble(p->vslot, &strong, &weak);
+        if (!host_set_rumble(h, i, strong, weak)) continue;
+        int on = strong || weak;
+        if (on != p->rumbling) {
+            p->rumbling = on;
+            log_line("bt: slot %d rumble %s (%u/%u)", p->vslot, on ? "on" : "off", strong, weak);
+        }
+    }
+}
+
 /* A DS4 stayed linked and stopped reporting 18 s after a reconnection, with no event and no error
  * (PS5, 3 Nov). This tells apart a pad whose packets stop at the adapter from packets the host
  * drops. Pads that report on change go quiet too, so the number of reports is limited. */
@@ -1103,6 +1131,7 @@ static void run_host(bt_dev_t *d)
         host_poll(h, 10);
 
         long now = now_ms();
+        forward_rumble(h, now);
         if (now - last_publish > 250) {
             last_publish = now;
             publish(h);

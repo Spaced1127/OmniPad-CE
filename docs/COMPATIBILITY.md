@@ -145,5 +145,6 @@ When non-DualSense controllers are emulated as virtual DualSense devices, the fo
 | **Touchpad Click** | ✅ Fully Supported | Mapped to open maps and in-game menu functions. A pad with no touchpad button can get it from the dashboard, with Map buttons. |
 | **Multi-touch Touchpad Surface** | ❌ Not Supported | Non-Sony controllers lack a capacitive touch surface. |
 | **Adaptive Triggers (Motor Force)** | ❌ Not Supported | Non-DualSense controllers do not have internal resistance motors. |
-| **Advanced DualSense Haptics** | ❌ Not Supported | Rumble is not passed to any controller yet. |
+| **Rumble (two motors)** | 🟡 Written, not yet tested on a console | **PS4 games** only. The game's motor levels are read from the virtual DualSense and sent to Xbox One/Series pads over USB (GIP) and to every Bluetooth pad whose profile has rumble (Xbox, DualShock 4, DualSense, Switch Pro). **PS5 games** turn rumble into DualSense haptic audio inside the console and leave the motor levels at 0, so they do not rumble. |
+| **Advanced DualSense Haptics** | ❌ Not Supported | PS5 haptics are audio sent to a real DualSense; a virtual pad gets none. |
 | **Gyroscope / Accelerometer (IMU)** | ❌ Neutral Only | Fixed to identity quaternion. (Roadmap for motion-capable controllers). |

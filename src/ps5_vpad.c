@@ -39,6 +39,7 @@ extern int32_t scePadSetProcessPrivilege(int32_t privilege);
 extern int32_t scePadVirtualDeviceAddDevice(void *param, int32_t deviceType);
 extern int32_t scePadVirtualDeviceInsertData(int32_t handle, const void *data);
 extern int32_t scePadVirtualDeviceDeleteDevice(int32_t handle);
+extern int32_t scePadVirtualDeviceGetRemoteSetting(int32_t handle, void *setting);
 extern uint64_t sceKernelGetProcessTime(void);
 #endif
 
@@ -856,6 +857,48 @@ int vpad_slot_is_free(int slot)
 {
     if (slot < 0 || slot >= MAX_SLOTS) return 0;
     return g_slots[slot].status == VP_FREE;
+}
+
+/* scePadVirtualDeviceGetRemoteSetting fills something close to a DualShock 4 output report:
+ * [3] large motor, [4] small motor. PS4 games fill them; PS5 games turn rumble into DualSense
+ * haptics inside the console and leave both at 0 (padbridge 1.3.0, PS5 Slim 13.60). Its size is
+ * not documented: padbridge reads it into 256 bytes. */
+#define REMOTE_SETTING_SIZE 256
+#define REMOTE_LARGE_MOTOR  3
+#define REMOTE_SMALL_MOTOR  4
+
+int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
+{
+    if (!strong || !weak) return 0;
+    *strong = *weak = 0;
+    if (slot < 0 || slot >= MAX_SLOTS) return 0;
+
+    pthread_mutex_lock(&g_vpad_mutex);
+    int live = g_slots[slot].status == VP_READY;
+    int32_t handle = g_slots[slot].handle > 0 ? g_slots[slot].handle : g_slots[slot].alt_handle;
+    pthread_mutex_unlock(&g_vpad_mutex);
+    if (!live || handle <= 0) return 0;
+
+#ifdef __PROSPERO__
+    /* One buffer per slot: each slot is read by one thread only (its USB reader or the Bluetooth thread) */
+    static uint8_t s_setting[MAX_SLOTS][REMOTE_SETTING_SIZE];
+    static int32_t s_last_error[MAX_SLOTS];
+    memset(s_setting[slot], 0, REMOTE_SETTING_SIZE);
+    int32_t r = scePadVirtualDeviceGetRemoteSetting(handle, s_setting[slot]);
+    if (r != 0) {
+        if (r != s_last_error[slot]) {
+            s_last_error[slot] = r;
+            log_line("vpad: slot %d GetRemoteSetting(handle %d) -> 0x%08x", slot + 1, handle, (unsigned)r);
+        }
+        return 0;
+    }
+    s_last_error[slot] = 0;
+    *strong = s_setting[slot][REMOTE_LARGE_MOTOR];
+    *weak = s_setting[slot][REMOTE_SMALL_MOTOR];
+    return 1;
+#else
+    return 0;
+#endif
 }
 
 void vpad_update(int slot, const pad_state_t *st)

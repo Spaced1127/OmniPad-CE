@@ -632,6 +632,21 @@ static void test_gamesirHid_volumeReport_isStatus(void)
     CHECK(parsed == PAD_PARSE_STATUS, "not input and not unknown, got %d", parsed);
 }
 
+/* The rumble command Linux xpad.c sends an Xbox One/Series pad, byte for byte */
+static void test_gip_rumble_matchesXpad(void)
+{
+    uint8_t out[GIP_RUMBLE_LEN];
+    static const uint8_t full[GIP_RUMBLE_LEN] = {
+        0x09, 0x00, 0x07, 0x09, 0x00, 0x0F, 0x00, 0x00, 100, 50, 0xFF, 0x00, 0xFF
+    };
+    CHECK(pad_driver_gip_rumble(0x07, 255, 128, out) == GIP_RUMBLE_LEN, "GIP rumble length");
+    CHECK(memcmp(out, full, sizeof(full)) == 0, "GIP rumble bytes: %02x %02x %02x .. %u %u",
+          out[0], out[2], out[5], out[8], out[9]);
+    pad_driver_gip_rumble(0x08, 0, 0, out);
+    CHECK(out[8] == 0 && out[9] == 0, "GIP rumble off keeps both motors at 0: %u %u", out[8], out[9]);
+    CHECK(out[2] == 0x08, "GIP rumble carries its sequence number: %02x", out[2]);
+}
+
 static void test_dragonrise_severalReports_readsTheLast(void)
 {
     /* arrange: the PS5 handed over 64 bytes, eight reports in a row */
@@ -669,6 +684,7 @@ int main(void)
     test_gip_shareOnSeries_actsAsTouchpad();
     test_gip_shareByte_onlyOnTheSeriesCable();
     test_gip_gamesirG7se_isReadAsGip();
+    test_gip_rumble_matchesXpad();
     test_gamesirHid_atRest_pressesNothing();
     test_gamesirHid_buttonsAndHat_areRead();
     test_gamesirHid_sticksAndTriggers_areRead();

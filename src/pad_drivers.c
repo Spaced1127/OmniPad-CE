@@ -304,3 +304,24 @@ int pad_driver_parse(const pad_driver_t *drv, const uint8_t *data, size_t len, p
     if (!parsed) parsed = usb_parse_input_report(CTRL_GENERIC_HID, data, len, st);
     return parsed;
 }
+
+/* As Linux xpad.c builds it for XTYPE_XBOXONE: GIP command 0x09, all four motors enabled, trigger
+ * motors off, main motors, on for 2.55 s, no off time, repeated 255 times: in effect until the next
+ * command. The main motors take 0..100, the same scale the Bluetooth Xbox profile sends. */
+int pad_driver_gip_rumble(uint8_t seq, uint8_t strong, uint8_t weak, uint8_t out[GIP_RUMBLE_LEN])
+{
+    out[0] = 0x09;
+    out[1] = 0x00;
+    out[2] = seq;
+    out[3] = 0x09;
+    out[4] = 0x00;
+    out[5] = 0x0F;
+    out[6] = 0x00;
+    out[7] = 0x00;
+    out[8] = (uint8_t)(strong * 100 / 255);
+    out[9] = (uint8_t)(weak * 100 / 255);
+    out[10] = 0xFF;
+    out[11] = 0x00;
+    out[12] = 0xFF;
+    return GIP_RUMBLE_LEN;
+}

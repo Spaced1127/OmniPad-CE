@@ -346,6 +346,9 @@ static void ack_gip_packet(usb_slot_device_t *dev, const uint8_t *report, int co
 /* Raw reports are logged while a pad is new: reports showed the decoded state only on a button
  * press, so a stick that never moved left, or a PS press nobody made, could not be traced
  * (issues 9, 13, 3) */
+/* How often a pad's rumble is read from its virtual DualSense: games pulse it for tens of ms */
+#define RUMBLE_POLL_MS   16
+
 #define RAW_LOG_FOR_MS   90000
 #define RAW_LOG_EVERY_MS 250
 #define RAW_LOG_BYTES    32
@@ -373,6 +376,10 @@ static void *usb_reader_worker(void *arg)
     uint8_t last_raw[RAW_LOG_BYTES];
     int last_raw_len = 0;
     uint32_t reports = 0, unparsed = 0, last_buttons = 0;
+#ifdef __PROSPERO__
+    uint8_t rumble_sent[2] = {0, 0}, gip_seq = 1;
+    long last_rumble_poll = 0;
+#endif
 
     log_line("usb_hotplug: Reader thread started for slot %d (%s on %s)",
              dev->slot, dev->name, dev->dev_path);
@@ -444,6 +451,26 @@ static void *usb_reader_worker(void *arg)
             last_led_time = cur_time;
             uint8_t x360_led[] = { 0x01, 0x03, 0x06 };
             usb_fs_send_packet(dev, x360_led, sizeof(x360_led), 40);
+        }
+        if (dev->use_fs && dev->has_out && is_xbox_one && cur_time - last_rumble_poll >= RUMBLE_POLL_MS) {
+            last_rumble_poll = cur_time;
+            uint8_t strong, weak;
+            vpad_get_rumble(dev->slot, &strong, &weak);
+            if (strong != rumble_sent[0] || weak != rumble_sent[1]) {
+                uint8_t cmd[GIP_RUMBLE_LEN];
+                int len = pad_driver_gip_rumble(gip_seq++, strong, weak, cmd);
+                if (!gip_seq) gip_seq = 1;
+                int r = usb_fs_send_packet(dev, cmd, (uint32_t)len, 40);
+                if (r > 0) {
+                    if (!rumble_sent[0] && !rumble_sent[1]) log_line("usb_hotplug: slot %d rumble on (%u/%u)", dev->slot, strong, weak);
+                    else if (!strong && !weak) log_line("usb_hotplug: slot %d rumble off", dev->slot);
+                    rumble_sent[0] = strong;
+                    rumble_sent[1] = weak;
+                } else if (cur_time - last_log_t > 2000) {
+                    last_log_t = cur_time;
+                    log_line("usb_hotplug: slot %d rumble %u/%u not sent (%d)", dev->slot, strong, weak, r);
+                }
+            }
         }
 #endif
 
@@ -541,6 +568,12 @@ static void *usb_reader_worker(void *arg)
 
 
 #ifdef __PROSPERO__
+    /* The pad may still be plugged in (slot freed from the dashboard, OmniPad stopping): don't leave it rumbling */
+    if (dev->use_fs && dev->has_out && (rumble_sent[0] || rumble_sent[1])) {
+        uint8_t cmd[GIP_RUMBLE_LEN];
+        int len = pad_driver_gip_rumble(gip_seq, 0, 0, cmd);
+        usb_fs_send_packet(dev, cmd, (uint32_t)len, 40);
+    }
     if (dev->use_fs && dev->fd >= 0) {
         struct usb_fs_uninit uninit;
         memset(&uninit, 0, sizeof(uninit));
