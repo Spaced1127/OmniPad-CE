@@ -45,6 +45,9 @@ int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak);
 /* 1 while the game gives either trigger of the slot's virtual DualSense a weapon or vibration
  * effect, as last read by vpad_get_rumble (call it from the same thread). */
 int vpad_weapon_trigger_active(int slot);
+/* How many of the 10 sections of R2's travel the game makes push back with a feedback effect
+ * (0 when there is none), as last read by vpad_get_rumble (call it from the same thread). */
+int vpad_r2_feedback_zones(int slot);
 /* Buttons pressed since the last call, before the rules of remap.c: a quick tap can fall between
  * two reads of the dashboard, which needs it to map buttons. */
 uint32_t vpad_take_raw_seen(int slot);

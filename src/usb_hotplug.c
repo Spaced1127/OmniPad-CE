@@ -402,6 +402,11 @@ static void gip_start(usb_slot_device_t *dev, uint8_t *gip_seq, int hello)
 /* Right trigger motor on a shot: 0..100, and how long (ms). A guess, to be tuned on the pad */
 #define TRIGGER_KICK_LEVEL  100
 #define TRIGGER_KICK_MS     90
+/* Gas hum while driving: right trigger motor 0..100. Guesses, to be tuned on the pad */
+#define DRIVE_MIN_ZONES     4
+#define DRIVE_MIN_R2        64
+#define DRIVE_BASE          18
+#define DRIVE_PER_ZONE      8
 
 #define RAW_LOG_FOR_MS   90000
 #define RAW_LOG_EVERY_MS 250
@@ -434,6 +439,7 @@ static void *usb_reader_worker(void *arg)
     uint8_t rumble_sent[3] = {0, 0, 0}, gip_seq = 1;
     long last_rumble_poll = 0, last_announce_t = 0, kick_until = 0;
     int r2_was_down = 0;
+    uint8_t last_r2 = 0;
 #endif
 
     log_line("usb_hotplug: Reader thread started for slot %d (%s on %s)",
@@ -499,12 +505,22 @@ static void *usb_reader_worker(void *arg)
             uint8_t strong, weak;
             vpad_get_rumble(dev->slot, &strong, &weak);
             uint8_t rt = cur_time < kick_until ? TRIGGER_KICK_LEVEL : 0;
+            /* Driving: GTA VI sends no rumble for wheelspin, only a gas resistance that grows and
+             * shrinks (4 to 6 of 10 sections in a donut; 3 or fewer on foot) (PS5, 15 Dec). The
+             * right trigger hums with it, scaled by how far the gas is pressed. */
+            int zones = vpad_r2_feedback_zones(dev->slot);
+            if (!rt && zones >= DRIVE_MIN_ZONES && last_r2 >= DRIVE_MIN_R2) {
+                unsigned level = DRIVE_BASE + (unsigned)(zones - DRIVE_MIN_ZONES) * DRIVE_PER_ZONE;
+                rt = (uint8_t)(level * last_r2 / 255u);
+            }
             if (strong != rumble_sent[0] || weak != rumble_sent[1] || rt != rumble_sent[2]) {
                 uint8_t cmd[GIP_RUMBLE_LEN];
                 int len = pad_driver_gip_rumble_triggers(0, strong, weak, 0, rt, cmd);
                 int r = gip_send(dev, cmd, (uint32_t)len, &gip_seq);
                 if (r > 0) {
-                    if (rt && !rumble_sent[2]) log_line("usb_hotplug: slot %d trigger kick", dev->slot);
+                    if (rt == TRIGGER_KICK_LEVEL && rumble_sent[2] != TRIGGER_KICK_LEVEL) log_line("usb_hotplug: slot %d trigger kick", dev->slot);
+                    else if (rt && rt != TRIGGER_KICK_LEVEL && !rumble_sent[2]) log_line("usb_hotplug: slot %d gas hum on (%u)", dev->slot, rt);
+                    else if (!rt && rumble_sent[2] && rumble_sent[2] != TRIGGER_KICK_LEVEL) log_line("usb_hotplug: slot %d gas hum off", dev->slot);
                     if (!rumble_sent[0] && !rumble_sent[1] && (strong || weak)) log_line("usb_hotplug: slot %d rumble on (%u/%u)", dev->slot, strong, weak);
                     else if ((rumble_sent[0] || rumble_sent[1]) && !strong && !weak) log_line("usb_hotplug: slot %d rumble off", dev->slot);
                     rumble_sent[0] = strong;
@@ -592,6 +608,7 @@ static void *usb_reader_worker(void *arg)
                 if (is_xbox_one && r2_down && !r2_was_down && vpad_weapon_trigger_active(dev->slot))
                     kick_until = cur_time + TRIGGER_KICK_MS;
                 r2_was_down = r2_down;
+                last_r2 = st.r2;
 #endif
 
                 if (st.buttons != 0 && (cur_time - last_log_t > 300)) {

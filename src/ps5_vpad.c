@@ -875,7 +875,18 @@ int vpad_slot_is_free(int slot)
 #define TRIGGER_MODE_WEAPON    0x25
 #define TRIGGER_MODE_VIBRATION 0x26
 
+#define TRIGGER_MODE_FEEDBACK  0x21
+
 static uint8_t s_trigger_mode[MAX_SLOTS][2];
+static uint16_t s_r2_zones[MAX_SLOTS];   /* the first block's zone mask: it follows the gas (R2) in GTA VI (PS5, 15 Dec) */
+
+int vpad_r2_feedback_zones(int slot)
+{
+    if (slot < 0 || slot >= MAX_SLOTS || s_trigger_mode[slot][0] != TRIGGER_MODE_FEEDBACK) return 0;
+    int n = 0;
+    for (uint16_t m = s_r2_zones[slot] & 0x3ff; m; m &= (uint16_t)(m - 1)) n++;
+    return n;
+}
 
 int vpad_weapon_trigger_active(int slot)
 {
@@ -945,6 +956,9 @@ int vpad_get_rumble(int slot, uint8_t *strong, uint8_t *weak)
     log_remote_setting_change(slot, s_setting[slot]);
     s_trigger_mode[slot][0] = s_setting[slot][REMOTE_TRIGGER_A];
     s_trigger_mode[slot][1] = s_setting[slot][REMOTE_TRIGGER_B];
+    /* Feedback mode: a 10-bit mask of the active sections follows the mode byte, low byte first
+     * (the DualSense format as the community documents it, not checked here) */
+    s_r2_zones[slot] = (uint16_t)(s_setting[slot][REMOTE_TRIGGER_A + 1] | (s_setting[slot][REMOTE_TRIGGER_A + 2] << 8));
     *strong = s_setting[slot][REMOTE_LARGE_MOTOR];
     *weak = s_setting[slot][REMOTE_SMALL_MOTOR];
     static rumble_shaper_t s_shaper[MAX_SLOTS];
