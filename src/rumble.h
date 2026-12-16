@@ -16,7 +16,7 @@ uint8_t rumble_boost(uint8_t level);
  * least RUMBLE_HOLD_MS, the stronger of the held and the new levels winning meanwhile. */
 void rumble_shape(rumble_shaper_t *s, long now, uint8_t *strong, uint8_t *weak);
 
-#define RUMBLE_FLOOR   90   /* about 35%: lower, an Xbox pad's motors barely start */
+#define RUMBLE_FLOOR   110  /* about 43%: 90 (35%) felt a little weak in GTA VI crashes (PS5, 15 Dec) */
 #define RUMBLE_HOLD_MS 150  /* games pulse rumble for 30-90 ms; a motor needs longer to be felt (PS5, 15 Dec) */
 
 #endif /* RUMBLE_H */
